@@ -36,11 +36,13 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 header{background:var(--acc);color:#fff;padding:22px 0 18px}
 header h1{font-size:44px;font-weight:800}
 header p{margin:4px 0 0;font-size:15px}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#auth{background:none;border:2px solid #fff;color:#fff;font-weight:600}
 nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border-top:1px solid var(--line);z-index:5;padding-bottom:env(safe-area-inset-bottom)}
 nav a{display:flex;align-items:center;justify-content:center;min-height:62px;color:var(--mute);text-decoration:none;font-weight:600;font-size:17px}
 nav a[aria-current=page]{color:var(--acc2);box-shadow:inset 0 3px var(--acc)}
 </style>
-<header><div class="wrap"><h1>Trainingslog</h1><p id="status">Workouts, Timer und Ergebnisse an einem Ort</p></div></header>
+<header><div class="wrap hrow"><div><h1>Trainingslog</h1><p id="status">Workouts, Timer und Ergebnisse an einem Ort</p></div><button type="button" id="auth" class="hide">Mit Google anmelden</button></div></header>
 <nav><a href="#workouts" data-v="workouts">Workouts</a><a href="#timer" data-v="timer">Timer</a><a href="#log" data-v="log">Logbuch</a></nav>
 
 <style>
@@ -364,17 +366,36 @@ $('#tLog').onclick=()=>{const w=byId(T?.wo);const val=T?.c.type==='fortime'?{sec
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 loadLocal();setT({type:'amrap',...DEF.amrap,desc:''});render();route();
 status('Gespeichert nur in diesem Browser');
+let unsubs=[];
+async function connect(d,id,label){if(mode==='db'&&uid===id)return;
+  db=d;uid=id;const local={own:[...own],logs:[...logs]};mode='db';own=[];logs=[];render();status('Verbinde …');
+  const sub=(k,set)=>db.collection(col(k)).onSnapshot(s=>{set(s.docs.map(x=>x.data()));render()},()=>status('Synchronisierung gestört'));
+  unsubs=[sub('w',a=>{own=a}),sub('l',a=>{logs=a})];
+  try{for(const o of local.own)await db.doc(col('w')+'/'+o.id).set(o);
+    for(const o of local.logs)await db.doc(col('l')+'/'+o.id).set(o);
+    if(local.own.length||local.logs.length)try{localStorage.removeItem(LK)}catch(e){}}catch(e){status('Übernahme der lokalen Daten fehlgeschlagen');return}
+  status(label)}
+function disconnect(){for(const u of unsubs)try{typeof u==='function'&&u()}catch(e){}unsubs=[];db=null;uid=null;mode='local';loadLocal();render();status('Abgemeldet · gespeichert nur in diesem Browser')}
+window.__tl={connect,disconnect,status,isOn:()=>mode==='db'};
 (async()=>{try{if(!window.claude||!window.claude.use)return;
   const [d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);if(!d||!u)return;
-  uid=await u.id();if(!uid)return;db=d;
-  const local={own:[...own],logs:[...logs]};mode='db';own=[];logs=[];render();
-  const sub=(k,set)=>db.collection(col(k)).onSnapshot(s=>{set(s.docs.map(x=>x.data()));render()},()=>status('Synchronisierung gestört'));
-  sub('w',a=>{own=a});sub('l',a=>{logs=a});
-  for(const o of local.own)await db.doc(col('w')+'/'+o.id).set(o);
-  for(const o of local.logs)await db.doc(col('l')+'/'+o.id).set(o);
-  if(local.own.length||local.logs.length)try{localStorage.removeItem(LK)}catch(e){}
-  status('Gespeichert in deinem Konto, auf allen Geräten')}catch(e){mode=db&&uid?'db':'local';if(mode==='local')status('Gespeichert nur in diesem Browser')}})();
+  const id=await u.id();if(id)connect(d,id,'Gespeichert in deinem Konto, auf allen Geräten')}catch(e){}})();
 }
+</script>
+<script type="module">
+if(!window.claude){try{
+  const V='10.14.1',G=n=>import(`https://www.gstatic.com/firebasejs/${V}/firebase-${n}.js`);
+  const [{initializeApp},A,F]=await Promise.all([G('app'),G('auth'),G('firestore')]);
+  const app=initializeApp({apiKey:"AIzaSyCTahwVOqEuZYdwi_h_B-r3ZqRagCWsxoQ",authDomain:"trainingslog-c460d.firebaseapp.com",projectId:"trainingslog-c460d",storageBucket:"trainingslog-c460d.firebasestorage.app",messagingSenderId:"897511273739",appId:"1:897511273739:web:9d1c8ce48971424b641e0e"});
+  const auth=A.getAuth(app);
+  let fs;try{fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true})}
+  const shim={doc:p=>({set:o=>F.setDoc(F.doc(fs,p),o),delete:()=>F.deleteDoc(F.doc(fs,p))}),collection:p=>({onSnapshot:(ok,err)=>F.onSnapshot(F.collection(fs,p),ok,err)})};
+  const tl=window.__tl,btn=document.getElementById('auth');btn.classList.remove('hide');
+  btn.onclick=async()=>{if(auth.currentUser){await A.signOut(auth);return}
+    const pr=new A.GoogleAuthProvider();
+    try{await A.signInWithPopup(auth,pr)}catch(e){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment'].includes(e.code))A.signInWithRedirect(auth,pr);else if(e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')tl.status('Anmeldung fehlgeschlagen ('+e.code+')')}};
+  A.onAuthStateChanged(auth,u=>{if(u){btn.textContent='Abmelden';tl.connect(shim,u.uid,'Synchronisiert · '+(u.email||'Google-Konto'))}else{btn.textContent='Mit Google anmelden';if(tl.isOn())tl.disconnect();else tl.status('Melde dich an, um auf allen Geräten zu synchronisieren')}});
+}catch(e){console.warn('Firebase nicht verfügbar',e)}}
 </script>
 </body>
 </html>
