@@ -88,6 +88,7 @@ nav a[aria-current=page]{color:var(--acc2);box-shadow:inset 0 3px var(--acc)}
     <div data-f="twork"><label for="tWork">Arbeit (Sek.)</label><input id="tWork" type="number" min="1" inputmode="numeric"></div>
     <div data-f="trest"><label for="tRest">Pause (Sek.)</label><input id="tRest" type="number" min="0" inputmode="numeric"></div>
   </div>
+  <div data-f="tsteps" class="hide"><label>Intervalle</label><div class="steps" id="tSteps"></div><button type="button" class="addstep" data-box="tSteps">+ Intervall</button><p class="meta stot" id="tStepsTot"></p></div>
   <p class="meta" id="tHint" style="white-space:pre-line;margin-top:12px"></p>
 </section>
 
@@ -115,6 +116,10 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
 dialog::backdrop{background:rgb(0 0 0/.55)}
 dialog h2{font-size:32px;font-weight:800}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.steps{display:grid;gap:6px;margin-bottom:8px}
+.step{display:grid;grid-template-columns:minmax(0,1fr) 78px 104px 44px;gap:6px;align-items:center}
+.step .ss{text-align:center;font-variant-numeric:tabular-nums}.step .sx{padding:0;border:0;background:none;color:var(--mute)}
+.step.rest .sn{border-color:var(--ok)}
 .desc{white-space:pre-line;margin:12px 0;font-size:17px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:var(--ink);color:var(--bg);border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:10px;align-items:center;z-index:9;max-width:calc(100% - 24px)}
 .toast button{background:none;border:0;color:var(--acc);font-weight:600}
@@ -130,6 +135,7 @@ dialog h2{font-size:32px;font-weight:800}
     <div data-f="ework"><label for="eWork">Arbeit (Sek.)</label><input id="eWork" type="number" min="1" inputmode="numeric"></div>
     <div data-f="erest"><label for="eRest">Pause (Sek.)</label><input id="eRest" type="number" min="0" inputmode="numeric"></div>
   </div>
+  <div data-f="esteps" class="hide"><label>Intervalle</label><div class="steps" id="eSteps"></div><button type="button" class="addstep" data-box="eSteps">+ Intervall</button><p class="meta stot" id="eStepsTot"></p></div>
   <label for="eDesc">Übungen und Beschreibung</label><textarea id="eDesc" rows="5" placeholder="Eine Übung pro Zeile"></textarea>
   <div class="row"><button class="pri" type="submit">Speichern</button><button type="button" data-close>Abbrechen</button></div>
 </form></dialog>
@@ -149,11 +155,11 @@ dialog h2{font-size:32px;font-weight:800}
 {
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPES={fortime:'For Time',amrap:'AMRAP',emom:'EMOM',tabata:'Tabata',interval:'Intervall',kraft:'Kraft'};
-const KIND={fortime:'time',amrap:'rounds',emom:'reps',tabata:'reps',interval:'reps',kraft:'weight'};
-const F={fortime:['min'],amrap:['min'],emom:['rounds','work'],tabata:['rounds','work','rest'],interval:['rounds','work','rest'],kraft:['rounds','rest']};
-const DEF={fortime:{min:0},amrap:{min:12},emom:{rounds:10,work:60},tabata:{rounds:8,work:20,rest:10},interval:{rounds:5,work:40,rest:20},kraft:{rounds:5,rest:120}};
-const LBL={min:t=>t==='fortime'?'Time Cap (Min., 0 = ohne)':'Minuten',rounds:t=>t==='kraft'?'Sätze':'Runden',work:t=>t==='emom'?'Intervall (Sek.)':'Arbeit (Sek.)',rest:()=>'Pause (Sek.)'};
+const TYPES={fortime:'For Time',amrap:'AMRAP',emom:'EMOM',tabata:'Tabata',interval:'Intervall',custom:'Variabel',kraft:'Kraft'};
+const KIND={fortime:'time',amrap:'rounds',emom:'reps',tabata:'reps',interval:'reps',custom:'reps',kraft:'weight'};
+const F={fortime:['min'],amrap:['min'],emom:['rounds','work'],tabata:['rounds','work','rest'],interval:['rounds','work','rest'],custom:['rounds','steps'],kraft:['rounds','rest']};
+const DEF={fortime:{min:0},amrap:{min:12},emom:{rounds:10,work:60},tabata:{rounds:8,work:20,rest:10},interval:{rounds:5,work:40,rest:20},custom:{rounds:1,steps:[{n:'Burpees',s:60,r:0},{n:'Pause',s:60,r:1},{n:'Kreuzheben',s:120,r:0}]},kraft:{rounds:5,rest:120}};
+const LBL={min:t=>t==='fortime'?'Time Cap (Min., 0 = ohne)':'Minuten',rounds:t=>t==='kraft'?'Sätze':'Runden',work:t=>t==='emom'?'Intervall (Sek.)':'Arbeit (Sek.)',rest:()=>'Pause (Sek.)',steps:()=>'Intervalle (Übung · Dauer m:ss · Art)'};
 const B=(id,name,type,o,desc,cat='Girls')=>({id,name,type,cat,builtin:1,min:o.min||0,rounds:o.rounds||0,work:o.work||0,rest:o.rest||0,desc});
 const BUILTIN=[
 B('fran','Fran','fortime',{min:10},'21-15-9 Wiederholungen\nThruster (43/29 kg)\nPull-ups'),
@@ -179,6 +185,7 @@ B('dl1rm','Kreuzheben 1RM','kraft',{rounds:5,rest:180},'Schwerstes Gewicht für 
 B('dl5x5','Kreuzheben 5×5','kraft',{rounds:5,rest:150},'5 Sätze à 5 Wiederholungen\n2:30 Min. Pause zwischen den Sätzen\nWertung: Arbeitsgewicht','Standards'),
 B('tabsq','Tabata Air Squats','tabata',{rounds:8,work:20,rest:10},'8 × 20 Sek. Air Squats, 10 Sek. Pause\nWertung: niedrigste Wiederholungszahl einer Runde','Standards')];
 
+const num=id=>Math.max(0,parseInt($(id).value)||0);
 let own=[],logs=[],mode='local',db=null,uid=null,cat='Alle';
 const LK='trainingslog-v1';
 const loadLocal=()=>{try{const d=JSON.parse(localStorage.getItem(LK)||'{}');own=d.own||[];logs=d.logs||[]}catch(e){}};
@@ -215,7 +222,7 @@ function renderWo(){
   $('#cats').innerHTML=['Alle','Girls','Standards','Eigene'].map(c=>`<button type="button" aria-pressed="${c===cat}" data-c="${c}">${c}</button>`).join('');
   const q=$('#q').value.trim().toLowerCase();
   const ws=all().filter(w=>(cat==='Alle'||w.cat===cat)&&(!q||(w.name+' '+w.desc).toLowerCase().includes(q)));
-  $('#woList').innerHTML=ws.length?ws.map(w=>{const b=best(w.id);return `<button type="button" class="wo" data-w="${esc(w.id)}"><h3>${esc(w.name)}</h3><span class="tag">${TYPES[w.type]}</span><p class="meta">${esc((w.desc||'').split('\n').slice(0,2).join(' · '))}</p>${b?`<span class="pr">Bestwert: ${esc(fmtRes(b))}</span>`:''}</button>`}).join('')
+  $('#woList').innerHTML=ws.length?ws.map(w=>{const b=best(w.id);return `<button type="button" class="wo" data-w="${esc(w.id)}"><h3>${esc(w.name)}</h3><span class="tag">${TYPES[w.type]}</span><p class="meta">${esc(descOf(w).split('\n').slice(0,2).join(' · '))}</p>${b?`<span class="pr">Bestwert: ${esc(fmtRes(b))}</span>`:''}</button>`}).join('')
    :`<div class="empty">${cat==='Eigene'?'Noch keine eigenen Workouts. Lege oben dein erstes an, z. B. 5 km Rudern oder Kniebeugen 5×5.':'Kein Workout gefunden.'}</div>`;
 }
 function renderLog(){
@@ -236,7 +243,19 @@ function fillSelects(){
 }
 const typeOpts=Object.entries(TYPES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('#tType').innerHTML=typeOpts;$('#eType').innerHTML=typeOpts;
-function showFields(p,type){for(const k of ['min','rounds','work','rest']){const b=document.querySelector(`[data-f="${p}${k}"]`);b.classList.toggle('hide',!F[type].includes(k));b.querySelector('label').textContent=LBL[k](type)}}
+function showFields(p,type){for(const k of ['min','rounds','work','rest','steps']){const b=document.querySelector(`[data-f="${p}${k}"]`);b.classList.toggle('hide',!F[type].includes(k));b.querySelector('label').textContent=LBL[k](type)}}
+const fmtS=x=>Math.floor(x/60)+':'+String(x%60).padStart(2,'0');
+const stepTxt=w=>(w.rounds>1?w.rounds+' Runden\n':'')+(w.steps||[]).map(st=>fmtS(st.s)+' '+(st.n||(st.r?'Pause':'Arbeit'))).join('\n');
+const descOf=w=>w.desc||(w.type==='custom'?stepTxt(w):'');
+function drawSteps(id,steps){$('#'+id).innerHTML=steps.map(st=>`<div class="step${st.r?' rest':''}"><input class="sn" aria-label="Übung" placeholder="${st.r?'Pause':'Übung'}" value="${esc(st.n)}"><input class="ss" aria-label="Dauer in m:ss" inputmode="numeric" placeholder="1:00" value="${st.s?fmtS(st.s):''}"><select class="sr" aria-label="Art"><option value="0"${st.r?'':' selected'}>Arbeit</option><option value="1"${st.r?' selected':''}>Pause</option></select><button type="button" class="sx" aria-label="Intervall entfernen">✕</button></div>`).join('');stepTot(id)}
+function readSteps(id,raw){const a=[...$('#'+id).querySelectorAll('.step')].map(r=>({n:r.querySelector('.sn').value.trim(),s:parseTime(r.querySelector('.ss').value)||0,r:+r.querySelector('.sr').value}));return raw?a:a.filter(x=>x.s>0)}
+function stepTot(id){const st=readSteps(id),n=num(id==='tSteps'?'#tRounds':'#eRounds')||1,t=st.reduce((a,x)=>a+x.s,0);$('#'+id+'Tot').textContent=st.length?`Gesamt: ${fmt(t*n)}${n>1?` (${n} × ${fmt(t)})`:''}`:'Noch keine Intervalle.'}
+document.querySelectorAll('.addstep').forEach(b=>b.onclick=()=>{const id=b.dataset.box,a=readSteps(id,1);a.push({n:'',s:60,r:0});drawSteps(id,a);$('#'+id).lastElementChild.querySelector('.sn').focus()});
+for(const id of ['tSteps','eSteps']){const box=$('#'+id);
+  box.addEventListener('click',e=>{const x=e.target.closest('.sx');if(!x)return;x.parentElement.remove();stepTot(id);if(id==='tSteps')resetT()});
+  box.addEventListener('change',e=>{const r=e.target.closest('.step');if(e.target.classList.contains('sr'))r.classList.toggle('rest',e.target.value==='1');if(e.target.classList.contains('ss')){const v=parseTime(e.target.value);if(v)e.target.value=fmtS(v)}stepTot(id);if(id==='tSteps')resetT()})}
+$('#tRounds').addEventListener('input',()=>stepTot('tSteps'));$('#eRounds').addEventListener('input',()=>stepTot('eSteps'));
+function fillF(p,o){for(const k of ['min','rounds','work','rest'])$('#'+p+k[0].toUpperCase()+k.slice(1)).value=o[k]||'';drawSteps(p+'Steps',(o.steps||[]).map(x=>({...x})))}
 
 $('#cats').addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(c){cat=c.dataset.c;renderWo()}});
 $('#q').addEventListener('input',renderWo);
@@ -245,7 +264,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',
 
 // ---------- Workout-Detail und Editor ----------
 function openWo(id){const w=byId(id),b=best(id);
-  $('#dWoBody').innerHTML=`<h2>${esc(w.name)}</h2><span class="tag">${TYPES[w.type]}</span>${w.min?` <span class="meta">· ${w.type==='fortime'?'Time Cap ':''}${w.min} Min.</span>`:''}<p class="desc">${esc(w.desc)}</p>${b?`<p class="pr">Bestwert: ${esc(fmtRes(b))} (${esc(dayName(b.date))})</p>`:'<p class="meta">Noch kein Ergebnis.</p>'}
+  $('#dWoBody').innerHTML=`<h2>${esc(w.name)}</h2><span class="tag">${TYPES[w.type]}</span>${w.min?` <span class="meta">· ${w.type==='fortime'?'Time Cap ':''}${w.min} Min.</span>`:''}<p class="desc">${esc(descOf(w))}</p>${b?`<p class="pr">Bestwert: ${esc(fmtRes(b))} (${esc(dayName(b.date))})</p>`:'<p class="meta">Noch kein Ergebnis.</p>'}
   <div class="row"><button class="pri" type="button" id="wT">Timer starten</button><button type="button" id="wL">Ergebnis eintragen</button>${w.builtin?'':'<button type="button" id="wE">Bearbeiten</button><button type="button" id="wD">Löschen</button>'}<button type="button" data-x>Schließen</button></div>`;
   const d=$('#dWo');d.querySelector('[data-x]').onclick=()=>d.close();
   $('#wT').onclick=()=>{d.close();$('#tWo').value=id;setT(w);resetT();location.hash='#timer'};
@@ -255,13 +274,12 @@ function openWo(id){const w=byId(id),b=best(id);
 let editId=null;
 function openEdit(w){editId=w?.id||null;$('#eTitle').textContent=w?'Workout bearbeiten':'Eigenes Workout';
   const t=w?.type||'fortime',v=w||DEF[t];$('#eName').value=w?.name||'';$('#eType').value=t;
-  for(const k of ['min','rounds','work','rest'])$('#e'+k[0].toUpperCase()+k.slice(1)).value=v[k]||'';
+  fillF('e',v);
   $('#eDesc').value=w?.desc||'';showFields('e',t);$('#dEdit').showModal()}
 $('#newWo').onclick=()=>openEdit(null);
-$('#eType').onchange=e=>{const t=e.target.value;for(const [k,v] of Object.entries(DEF[t]))$('#e'+k[0].toUpperCase()+k.slice(1)).value=v||'';showFields('e',t)};
-const num=id=>Math.max(0,parseInt($(id).value)||0);
+$('#eType').onchange=e=>{const t=e.target.value;fillF('e',DEF[t]);showFields('e',t)};
 $('#fEdit').addEventListener('submit',e=>{e.preventDefault();const name=$('#eName').value.trim();if(!name)return;
-  put('w',{id:editId||newId(),name,type:$('#eType').value,cat:'Eigene',min:num('#eMin'),rounds:num('#eRounds'),work:num('#eWork'),rest:num('#eRest'),desc:$('#eDesc').value.trim()});
+  put('w',{id:editId||newId(),name,type:$('#eType').value,cat:'Eigene',min:num('#eMin'),rounds:num('#eRounds'),work:num('#eWork'),rest:num('#eRest'),steps:$('#eType').value==='custom'?readSteps('eSteps'):undefined,desc:$('#eDesc').value.trim()});
   $('#dEdit').close();cat='Eigene';renderWo()});
 
 // ---------- Logbuch ----------
@@ -298,16 +316,17 @@ function beep(f=660,d=.15){try{if(!ac)return;const o=ac.createOscillator(),g=ac.
 async function lock(){try{wl=await navigator.wakeLock?.request('screen')}catch(e){}}
 function unlock(){try{wl&&wl.release()}catch(e){}wl=null}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&T&&!T.over&&!T.paused)lock()});
-function tCfg(){return{type:$('#tType').value,min:num('#tMin'),rounds:num('#tRounds')||1,work:num('#tWork')||1,rest:num('#tRest')}}
-function setT(w){$('#tType').value=w.type;for(const k of ['min','rounds','work','rest'])$('#t'+k[0].toUpperCase()+k.slice(1)).value=w[k]||'';showFields('t',w.type);$('#tHint').textContent=w.desc||''}
+function tCfg(){return{type:$('#tType').value,min:num('#tMin'),rounds:num('#tRounds')||1,work:num('#tWork')||1,rest:num('#tRest'),steps:readSteps('tSteps')}}
+function setT(w){$('#tType').value=w.type;fillF('t',w.type==='custom'&&!w.steps?DEF.custom:w);showFields('t',w.type);$('#tHint').textContent=w.desc||''}
 $('#tWo').onchange=()=>{const w=byId($('#tWo').value);if(w)setT(w);else{$('#tHint').textContent=''}resetT()};
-$('#tType').onchange=()=>{const t=$('#tType').value;for(const [k,v] of Object.entries(DEF[t]))$('#t'+k[0].toUpperCase()+k.slice(1)).value=v||'';showFields('t',t);resetT()};
+$('#tType').onchange=()=>{const t=$('#tType').value;fillF('t',DEF[t]);showFields('t',t);resetT()};
 const R=n=>[...Array(n).keys()];
 function segs(c){const n=c.rounds;
   if(c.type==='fortime')return[{lab:'For Time',up:1,manual:1,dur:c.min*60,cls:'work'}];
   if(c.type==='amrap')return[{lab:'AMRAP',dur:(c.min||1)*60,cls:'work'}];
   if(c.type==='emom')return R(n).map(r=>({lab:'EMOM',sub:`Runde ${r+1} / ${n}`,dur:c.work,cls:'work'}));
   if(c.type==='kraft')return R(n).flatMap(r=>[{lab:`Satz ${r+1} / ${n}`,up:1,manual:1,cls:'work',sub:'Nach dem Satz „Satz fertig“ tippen'},...(r<n-1&&c.rest?[{lab:'Pause',sub:`Als Nächstes: Satz ${r+2} / ${n}`,dur:c.rest,cls:'rest'}]:[])]);
+  if(c.type==='custom'){const st=c.steps.length?c.steps:[{n:'',s:60,r:0}],L=st.length;return R(n).flatMap(r=>st.map((x,j)=>{const nx=st[j+1]||(r<n-1?st[0]:null);return{lab:x.n||(x.r?'Pause':'Arbeit'),dur:x.s,cls:x.r?'rest':'work',sub:(n>1?`Runde ${r+1} / ${n} · `:'')+`${j+1} / ${L}`+(nx?` · Als Nächstes: ${nx.n||(nx.r?'Pause':'Arbeit')}`:'')}}))}
   return R(n).flatMap(r=>[{lab:'Arbeit',sub:`Runde ${r+1} / ${n}`,dur:c.work,cls:'work'},...(r<n-1&&c.rest?[{lab:'Pause',sub:`Nach Runde ${r+1} / ${n}`,dur:c.rest,cls:'rest'}]:[])])}
 function paint(ph,cls,big,sub){$('#tPh').textContent=ph;$('#tPh').className='ph '+(cls||'');$('#tBig').textContent=big;$('#tSub').textContent=sub||' '}
 function subOf(s){return T.c.type==='amrap'?'Runden: '+T.rounds:s.sub||(s.up&&s.dur?'Time Cap '+fmt(s.dur):'')}
